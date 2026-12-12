@@ -6,6 +6,55 @@ Solidity contracts for EVM chains that model tokenized bank deposits in a corpor
 
 Author: Ian Staley
 
+## Architecture
+
+`TreasuryAccount` holds the company's Bank A deposit tokens and applies its payment rules. A payee at the same bank gets a plain token transfer, and a payee at another bank is paid through `SettlementEngine`, which burns at Bank A, moves wholesale reserves from Bank A's reserve account to Bank B's, and mints at Bank B in one transaction. Each `DepositToken` checks its bank's `KycRegistry` on every transfer. In the diagram, solid arrows are the payment path and dashed arrows are setup and checks.
+
+```mermaid
+flowchart LR
+    TR(["Treasurer<br/>MAKER_ROLE"])
+    AP(["Approver<br/>CHECKER_ROLE"])
+    BK(["Bank A and Bank B<br/>registrar, minter, compliance"])
+    OP(["Settlement operator<br/>OPERATOR_ROLE"])
+    CB(["Central bank"])
+
+    TA["TreasuryAccount<br/>approved payees, per-payment cap,<br/>daily limit, maker-checker, sweep"]
+    SE["SettlementEngine<br/>pay: three legs, all or nothing"]
+
+    subgraph BankA["Bank A"]
+        KA["KycRegistry A"]
+        DA["DepositToken USDA"]
+    end
+    subgraph BankB["Bank B"]
+        KB["KycRegistry B"]
+        DB["DepositToken USDB"]
+    end
+    W["Wholesale reserve token WRSV<br/>a DepositToken issued by the central bank<br/>holds each bank's reserve account"]
+
+    PA(["Payee at Bank A"])
+    PB(["Payee at Bank B"])
+    SR(["Sweep reserve account"])
+
+    TR -- "requestPayment" --> TA
+    AP -- "approvePayment above threshold" --> TA
+    TA -- "same bank: transfer" --> DA
+    DA -- "USDA" --> PA
+    TA -- "sweep balance above target" --> SR
+    TA -- "other bank: pay" --> SE
+    SE -- "leg 1: burnFrom payer" --> DA
+    SE -- "leg 2: reserves Bank A to Bank B" --> W
+    SE -- "leg 3: mint to payee" --> DB
+    DB -- "USDB" --> PB
+    CB -- "mint reserves" --> W
+
+    BK -. "register customers" .-> KA & KB
+    BK -. "mint against core-ledger refs, freeze, pause;<br/>grant the engine BURNER_ROLE and a mint allowance" .-> DA & DB
+    BK -. "acceptBank as reserve account,<br/>approve engine on WRSV" .-> SE
+    OP -. "proposeBank" .-> SE
+    DA -. "isAllowed on every transfer" .-> KA
+    DB -. "isAllowed on every transfer" .-> KB
+```
+
 ## What a tokenized deposit is
 
 A tokenized deposit is a bank deposit recorded on a blockchain. It differs from a stablecoin in who owes the money: the token is a liability of the issuing bank, just like a balance in a checking account. It sits inside the bank's existing regulation, deposit insurance and capital rules. So each bank issues its own token, holders must be the bank's onboarded customers, and moving money between banks still settles through reserves at the central bank.
