@@ -70,6 +70,8 @@ contract SettlementEngine is AccessControl, ReentrancyGuard {
     /// @notice Step 1: the operator proposes a bank's token and reserve account.
     function proposeBank(address depositToken, address reserveAccount) external onlyRole(OPERATOR_ROLE) {
         if (depositToken == address(0) || reserveAccount == address(0)) revert ZeroAddress();
+        // BankProposed below records this change.
+        // forge-lint: disable-next-line(missing-events-access-control)
         proposedReserveOf[depositToken] = reserveAccount;
         emit BankProposed(depositToken, reserveAccount);
     }
@@ -79,6 +81,8 @@ contract SettlementEngine is AccessControl, ReentrancyGuard {
         if (msg.sender != proposedReserveOf[depositToken] || msg.sender == address(0)) {
             revert NotProposedReserve(depositToken, msg.sender);
         }
+        // BankRegistered below records this change.
+        // forge-lint: disable-next-line(missing-events-access-control)
         delete proposedReserveOf[depositToken];
         reserveOf[depositToken] = msg.sender;
         emit BankRegistered(depositToken, msg.sender);
@@ -109,10 +113,15 @@ contract SettlementEngine is AccessControl, ReentrancyGuard {
         // own core-ledger references or another payer's payments.
         bytes32 mintRef = keccak256(abi.encode(address(this), msg.sender, ref));
 
+        // Emitted before the legs; if any leg fails, the event is reverted too.
+        emit InterbankPayment(ref, msg.sender, fromToken, payee, toToken, amount);
+
         DepositToken(fromToken).burnFrom(msg.sender, amount, ref);
+        // Moving reserves out of the sending bank's account is the purpose of this
+        // contract. It only happens after an equal burn at that bank, and only for
+        // a bank whose reserve account accepted the listing itself.
+        // forge-lint: disable-next-line(arbitrary-send-erc20)
         wholesale.safeTransferFrom(fromReserve, toReserve, amount);
         DepositToken(toToken).mint(payee, amount, mintRef);
-
-        emit InterbankPayment(ref, msg.sender, fromToken, payee, toToken, amount);
     }
 }

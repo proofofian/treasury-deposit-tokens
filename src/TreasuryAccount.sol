@@ -131,8 +131,8 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
     ///         at once; above it, it waits for a checker.
     function requestPayment(address payee, uint256 amount, bytes32 ref)
         external
-        onlyRole(MAKER_ROLE)
         nonReentrant
+        onlyRole(MAKER_ROLE)
         returns (uint256 id)
     {
         if (amount == 0) revert ZeroAmount();
@@ -149,6 +149,8 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
                 amount: amount,
                 ref: ref,
                 maker: msg.sender,
+                // uint64 seconds lasts far beyond any real timestamp.
+                // forge-lint: disable-next-line(unsafe-typecast)
                 expiresAt: uint64(block.timestamp + APPROVAL_WINDOW),
                 status: Status.Pending
             })
@@ -159,9 +161,11 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
     }
 
     /// @notice A second person approves a pending payment, which then executes.
-    function approvePayment(uint256 id) external onlyRole(CHECKER_ROLE) nonReentrant {
+    function approvePayment(uint256 id) external nonReentrant onlyRole(CHECKER_ROLE) {
         Payment storage pay = _payments[id];
         if (pay.status != Status.Pending) revert NotPending(id);
+        // A one-day window; a validator can only shift block time by seconds.
+        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp > pay.expiresAt) revert ApprovalExpired(id);
         if (msg.sender == pay.maker) revert MakerCannotApprove(id);
         emit PaymentApproved(id, msg.sender);
@@ -206,8 +210,8 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
         uint256 balance = token.balanceOf(address(this));
         if (balance <= sweepTarget) return 0;
         amount = balance - sweepTarget;
-        token.safeTransfer(reserve, amount);
         emit Swept(reserve, amount);
+        token.safeTransfer(reserve, amount);
     }
 
     // --------------------------------------------------------------- internal
@@ -227,6 +231,8 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
         pay.status = Status.Executed;
 
         bool crossBank = payeeInfo.bankToken != address(token);
+        // Emitted before the external calls; if any of them fails, the event is reverted too.
+        emit PaymentExecuted(id, pay.payee, pay.amount, crossBank);
         if (crossBank) {
             if (address(engine) == address(0)) revert NoSettlementEngine();
             token.forceApprove(address(engine), pay.amount);
@@ -234,6 +240,5 @@ contract TreasuryAccount is AccessControl, ReentrancyGuard {
         } else {
             token.safeTransfer(pay.payee, pay.amount);
         }
-        emit PaymentExecuted(id, pay.payee, pay.amount, crossBank);
     }
 }
