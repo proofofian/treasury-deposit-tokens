@@ -19,6 +19,26 @@ A tokenized deposit is a bank deposit recorded on a blockchain. It differs from 
 | `TreasuryAccount` | A company's operating account at one bank. Approved payees, each recorded with their bank. A per-payment cap and a daily limit that renews at 00:00 UTC. Maker-checker approval above a threshold with a one-day window. A sweep of any balance above a target to a reserve account. |
 | `SettlementEngine` | Pays a customer of one bank from a customer of another in one transaction with three legs: burn at the sending bank, move wholesale reserves between the banks, mint at the receiving bank. If any leg fails, nothing moves. |
 
+## Concept screens
+
+These are concept mockups of a front end for a treasury team. This repo has only the contracts and tests, and no app is built yet. Each screen maps to a contract function, and the figures match the Anvil demo run in `script/Demo.s.sol`.
+
+**Overview.** The balance held as Bank A deposit tokens, what is left of today's limit, payments waiting for a second approver, the sweep, and recent activity.
+
+![Treasury overview: $200,000 balance, $60,000 left of today's limit, one payment waiting for approval](docs/ui-overview.png)
+
+**Pay a supplier.** Only approved payees appear. The panel on the right shows which route the payment takes and which controls it passes before anything moves.
+
+![Pay screen: $18,400 to a supplier at Bank B, with the three settlement steps and the policy checks](docs/ui-pay.png)
+
+**Approvals.** The controller's view. Limits are checked again at approval, and the person who requested a payment cannot approve it.
+
+![Approvals screen: an $18,400 payment waiting, with its checks and the effect on today's limit](docs/ui-approvals.png)
+
+**Cross-bank receipt.** One transaction with three steps, showing each bank's balances before and after.
+
+![Receipt: $7,500 burned at Bank A, reserves moved from Bank A to Bank B, $7,500 minted at Bank B](docs/ui-receipt.png)
+
 ## How a payment flows
 
 ```mermaid
